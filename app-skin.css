@@ -480,3 +480,12 @@ input.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 2
 #app .proto[data-skin="soft"] .rl-t, #app[data-skin="soft"] .rl-t, .proto[data-skin="soft"] .lv-tg b { color: #fff !important; }
 label.row:has(> .sw) { display: flex; flex-direction: row; align-items: center; gap: 12px; } label.row:has(> .sw) > span { flex: 1; }
 body.live-focus #cam-events { display: none; }   /* the live screen lists the shots already */
+
+/* 18 · quick sounds */
+#app .tm-pill #ic-rep { width: 13px; height: 13px; }
+.ts-gap { width: 44px; } .ts-row.snd { padding-left: 8px; gap: 10px; } .ts-row.snd .sw { margin-right: 8px; }
+.snd-play { width: 44px; height: 44px; flex: none; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); display: grid; place-items: center; } .snd-play .ic { width: 17px; height: 17px; }
+.ts-row.off .snd-play { opacity: .45; } .snd-name { position: relative; min-height: 44px; justify-content: center; } .snd-name small { display: flex; align-items: center; gap: 4px; } .snd-name small .ic { width: 14px; height: 14px; }
+.snd-name select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; } .ts-row .snd-always { padding-right: 8px; }
+.ts-vol { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 0 16px; font-size: 17px; } .ts-vol input { flex: 1; min-width: 0; accent-color: var(--accent); }
+#app .tm-pill > .ic:first-child { display: none; } #app .tm-pill { padding: 0 10px; }   /* room for the title beside the speaker button */

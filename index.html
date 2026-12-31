@@ -113,7 +113,8 @@
     <div class="p-head tm-head"><button class="tm-back" id="btn-back" aria-label="Back"><span class="mi mi-back" aria-hidden="true"></span></button>
       <div class="tm-title"><b id="drill-title">Range</b><i id="ses-text"></i></div>
       <div class="p-seg" id="seg-rep"><button data-rep="single">Single</button><button data-rep="repeat">Repeat</button></div>
-      <button class="tm-pill" id="btn-beep"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2 1.5M9.5 3h5"/></svg><span id="lbl-beep"></span></button>
+      <button class="tm-pill" id="btn-beep"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2 1.5M9.5 3h5"/></svg><span id="lbl-beep"></span><svg class="ic" id="ic-rep" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11V9.5a3 3 0 0 1 3-3h10M15 3.5l3 3-3 3M19 13v1.5a3 3 0 0 1-3 3H6M9 20.5l-3-3 3-3"/></svg></button>
+      <button class="tm-opt" id="btn-snd" aria-label="Sounds"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
       <button class="tm-opt" id="btn-opt" aria-label="Drill options"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button></div>
     <div class="tm-who"><button id="chip-who" aria-label="Shooter and gun"><b id="who-ini"></b><span><span id="lbl-shooter">—</span> · <span id="lbl-gun">—</span></span></button>
       <button class="tm-film" id="chip-film" aria-label="Film training clip"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5l6-3.5v10l-6-3.5z"/></svg><span id="lbl-film">Film off</span></button></div>
@@ -343,6 +344,11 @@
 <dialog id="beep-sheet" class="sheet tsheet"><span class="sheet-grip"></span>
   <div class="ts-head"><button id="bs-x" aria-label="Cancel changes"><span class="mi mi-x" aria-hidden="true"></span></button><b>Beep timing</b><button id="bs-ok" class="ok" aria-label="Done"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div>
   <div class="ts-grp" id="bs-rows"></div><p class="hint" id="bs-gap"></p></dialog>
+<dialog id="snd-sheet" class="sheet tsheet"><span class="sheet-grip"></span>
+  <div class="ts-head"><span class="ts-gap"></span><b>Sounds</b><button id="snd-ok" class="ok" aria-label="Done"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div>
+  <div class="ts-grp" id="snd-rows"></div>
+  <label class="ts-grp ts-vol"><span>Volume</span><input id="snd-vol" type="range" min="10" max="100" step="5"></label>
+  <p class="hint">Tap a sound's name to pick another. The start beep stays on because the timer listens for it.</p></dialog>
 <dialog id="opt-sheet" class="sheet tsheet"><span class="sheet-grip"></span><h3 id="opt-t"></h3><p class="hint" id="opt-code" hidden></p>
   <button id="opt-edit" class="btn">Edit drill</button><button id="opt-beep" class="btn">Beep timing</button><button id="opt-close" class="btn primary">Done</button></dialog>
 <dialog id="who-sheet" class="sheet tsheet"><span class="sheet-grip"></span><h3>Who's up</h3><div id="who-list"></div><button id="who-ok" class="btn primary">Done</button></dialog>

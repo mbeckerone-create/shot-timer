@@ -12,8 +12,9 @@
     const dry = isDry(), live = !dry && T.state === 'live', drill = !!T.preset, wait = T.state === 'reholster' && !dry;
     document.body.classList.toggle('live-focus', live && screen === 'timer'); $('lv').hidden = !live;
     VT.classList.toggle('dry', dry); VT.classList.toggle('drill', drill);
-    $('seg-rep').hidden = !dry; $('btn-beep').hidden = dry || drill; $('btn-opt').hidden = !drill;
-    $('lbl-beep').textContent = `${n1(Math.min(S.dmin, S.dmax))}–${n1(Math.max(S.dmin, S.dmax))} s · ${S.rangeRepeat ? 'repeat' : 'single'}`;
+    $('seg-rep').hidden = !dry; $('btn-beep').hidden = dry || drill; $('btn-opt').hidden = !drill; $('btn-snd').hidden = dry;
+    $('lbl-beep').textContent = `${n1(Math.min(S.dmin, S.dmax))}–${n1(Math.max(S.dmin, S.dmax))} s`; $('ic-rep').style.display = S.rangeRepeat ? '' : 'none';
+    $('btn-beep').setAttribute('aria-label', `Beep timing: ${$('lbl-beep').textContent}, ${S.rangeRepeat ? 'repeat' : 'single'}`);
     $('btn-redo').hidden = !drill || live || T.state === 'standby' || !T.drillRes.length;
     $('btn-pause').hidden = !wait;
     $('rl-empty').hidden = dry || drill || live || history.some((r) => r.ev && r.ev === T.ev);
@@ -114,8 +115,36 @@
   $('btn-beep').onclick = () => { if (T.state === 'reholster') stopSeries(); else if (busy()) return; openBeep(); };
   $('bs-ok').onclick = () => $('beep-sheet').close();
   $('bs-x').onclick = () => { Object.assign(S, before); changed(); $('beep-sheet').close(); };
+
+  // ---------- 18 · quick sounds ----------
+  // Each row drives the matching picker in Settings › Sounds (which saves and plays it), so the two can't disagree.
+  const SND = [['standby', 'Get ready'], ['beep', 'Start beep'], ['par', 'Par time is up'], ['set', 'String or rep done'], ['drill', 'Drill done']];
+  const IC_PLAY = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg>', IC_CHEV = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  function drawSnd() {
+    const box = $('snd-rows'); box.innerHTML = '';
+    for (const [kind, name] of SND) {
+      const src = $('set-cue-' + kind), on = src.value !== 'off', r = el('div', 'ts-row snd' + (on ? '' : ' off')), play = el('button', 'snd-play');
+      const set = (v) => { src.value = v; src.dispatchEvent(new Event('change')); drawSnd(); };
+      play.innerHTML = IC_PLAY; play.setAttribute('aria-label', `Play: ${name}`); play.disabled = !on; play.onclick = () => src.dispatchEvent(new Event('change'));
+      const mid = el('span', 'snd-name'), sub = el('small', null, CUES[kind][src.value][0]); if (on) sub.insertAdjacentHTML('beforeend', IC_CHEV); mid.append(el('span', null, name), sub);
+      if (on) { const pick = el('select'); pick.setAttribute('aria-label', `${name} sound`); for (const [k, v] of Object.entries(CUES[kind])) if (k !== 'off') pick.append(new Option(v[0], k)); pick.value = src.value; pick.onchange = () => set(pick.value); mid.append(pick); }
+      r.append(play, mid);
+      if (kind === 'beep') r.append(el('small', 'snd-always', 'always on'));
+      else {
+        const sw = el('input', 'sw'); sw.type = 'checkbox'; sw.checked = on; sw.setAttribute('aria-label', name);
+        // switched back on, it is the sound you had before
+        sw.onchange = () => { S.cueLast = S.cueLast || {}; if (!sw.checked) S.cueLast[kind] = src.value; set(sw.checked ? S.cueLast[kind] || Object.keys(CUES[kind])[0] : 'off'); };
+        r.append(sw);
+      }
+      box.append(r);
+    }
+    $('snd-vol').value = $('set-vol').value;
+  }
+  $('btn-snd').onclick = () => { if (T.state === 'reholster') stopSeries(); else if (busy()) return; drawSnd(); $('snd-sheet').showModal(); };
+  $('snd-ok').onclick = () => $('snd-sheet').close();
+  for (const ev of ['input', 'change']) $('snd-vol').addEventListener(ev, () => { $('set-vol').value = $('snd-vol').value; $('set-vol').dispatchEvent(new Event(ev)); });
   document.querySelectorAll('.tsheet').forEach((D) => {        // swipe down or tap outside closes
-    let y0 = null; D.addEventListener('touchstart', (e) => { y0 = D.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+    let y0 = null; D.addEventListener('touchstart', (e) => { y0 = D.scrollTop <= 0 && e.target.type !== 'range' ? e.touches[0].clientY : null; }, { passive: true });
     D.addEventListener('touchmove', (e) => { if (y0 != null) D.style.transform = `translateY(${Math.max(0, e.touches[0].clientY - y0)}px)`; }, { passive: true });
     D.addEventListener('touchend', (e) => { const d = y0 == null ? 0 : e.changedTouches[0].clientY - y0; D.style.transform = ''; if (d > 90) D.close(); });
     D.addEventListener('click', (e) => { if (e.target === D && e.clientY < D.getBoundingClientRect().top) D.close(); });
