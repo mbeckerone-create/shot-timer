@@ -395,3 +395,88 @@ dialog.sheet #picker-list { display: flex; flex-direction: column; gap: 8px; }
 
 /* empty status lines take no room */
 #app #beepinfo:empty, #app #p-res:empty { display: none; }
+
+
+/* ---------- v0.10.0: the shooting screen (design boards 14–17). #app sizes are the board's px / 1.3 ---------- */
+#app #view-timer [hidden] { display: none !important; }
+#app #view-timer.scr { gap: 11px; }
+#app .tm-head { display: flex; align-items: center; gap: 4px; }
+#app .tm-back { width: 34px; height: 34px; margin-left: -8px; border: 0; background: none; color: var(--p-text); font-size: 19px; display: grid; place-items: center; flex: none; }
+#app .tm-head .tm-title { flex: 1; min-width: 0; margin: 0; gap: 0; }
+#app .tm-head .tm-title b { font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#app .tm-head .tm-title i { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #app .tm-title i:empty { display: none; }
+#app .tm-pill, #app .tm-opt, #app .tm-who { border: 1px solid color-mix(in srgb, var(--p-text) 9%, transparent); background: var(--p-panel); color: var(--p-text); }
+#app .tm-pill { display: flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 11px; border-radius: 999px; font: 500 11.5px -apple-system, system-ui, sans-serif; flex: none; }
+#app .tm-pill .ic { width: 14px; height: 14px; }
+#app .tm-opt { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: none; } #app .tm-opt .ic { width: 16px; height: 16px; stroke-width: 2; }
+#app .tm-who { display: flex; align-items: stretch; min-height: 38px; border-radius: 12px; overflow: hidden; }
+#app .tm-who button { border: 0; background: none; color: inherit; font: 500 13px -apple-system, system-ui, sans-serif; display: flex; align-items: center; gap: 8px; padding: 0 11px; }
+#app #chip-who { flex: 1; min-width: 0; text-align: left; } #app #chip-who > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#app #who-ini { width: 22px; height: 22px; border-radius: 50%; background: var(--p-text); color: var(--p-bg); font-size: 9.5px; display: grid; place-items: center; flex: none; }
+#app .tm-who .tm-film { font-size: 11.5px; color: var(--p-muted); gap: 5px; flex: none; } #app .tm-film .ic { width: 14px; height: 14px; }
+#app .tm-film.rec { color: #ff3b30; font-weight: 600; }
+
+/* 15 · the time card: plain columns, no boxes in the box */
+#app #view-timer:not(.dry) .p-read { padding: 13px 15px 11px; border: 1px solid color-mix(in srgb, var(--p-text) 9%, transparent); }
+#app #view-timer:not(.dry) .p-status { font-size: 10.5px; font-weight: 600; letter-spacing: .02em; }
+#app #view-timer:not(.dry) .p-big { font-size: 55px; line-height: 1; letter-spacing: -.05em; margin: 4px 0 0; } #app #view-timer:not(.dry) .p-big small { display: none; }
+#app #view-timer:not(.dry) .p-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin-top: 11px; padding-top: 11px; border-top: 1px solid var(--p-line); }
+#app #view-timer:not(.dry) .p-stats div { background: none; box-shadow: none; border-radius: 0; padding: 0; gap: 2px; border: 0; } #app #view-timer:not(.dry) .p-stats div + div { border-left: 1px solid var(--p-line); }
+#app #view-timer:not(.dry) .p-stats div:last-child { display: none; }
+#app #view-timer:not(.dry) .p-stats i { font-size: 10.5px; } #app #view-timer:not(.dry) .p-stats b { font-size: 15.5px; font-weight: 600; }
+
+/* the list: flat rows, shot times as text */
+#app .shotlist.rl-on { background: none; border-radius: 0; padding: 0; }
+#app .shotlist li.rl-head { background: var(--p-bg); font-size: 10.5px; letter-spacing: 0; text-transform: none; } #app .shotlist li.rl-head button { font-size: 11.5px; color: var(--p-mark); min-height: 34px; }
+#app .shotlist li.rl { padding: 8px 0; gap: 3px; }
+#app .rl-top > b:first-child { font-size: 13px; } #app .rl-note { font-size: 11.5px; } #app .rl-tot { font-size: 15.5px; } #app .rl-who { font-size: 10px; }
+#app .rl-shots { gap: 3px 11px; font-size: 11.5px; } #app .rl-c { background: none; padding: 0; gap: 5px; } #app .rl-t { font-size: 9.5px; padding: 1px 3px; }
+#app .shotlist li.rl.dim { min-height: 37px; } #app .shotlist li.rl.dim.next { flex-direction: column; align-items: stretch; padding: 8px 0; color: var(--p-text); } #app .shotlist li.rl.next .rl-note { color: var(--p-mark); }
+#app .rl-empty { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; text-align: center; padding: 0 16px; }
+#app .rl-empty .ic { width: 30px; height: 30px; color: var(--p-muted); } #app .rl-empty .ic.go { width: 17px; height: 17px; color: var(--p-mark); }
+#app .rl-empty b { font-size: 13px; font-weight: 600; } #app .rl-empty span { font-size: 11.5px; line-height: 1.4; color: var(--p-muted); }
+#app #view-timer.rd-on .rl-empty { display: none !important; }
+#app #view-timer.drill:not(.rd-on) .shotlist, #app #view-timer.has-rl:not(.rd-on) .shotlist { flex: 1 1 0; }
+#app #view-timer .p-ctrl { display: flex; gap: 6px; margin-top: auto; } #app #view-timer .p-ctrl .p-btn { flex: 1; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+#app #view-timer .p-ctrl .tm-redo { width: 49px; padding: 0; display: grid; place-items: center; flex: none; } #app .tm-redo .ic { width: 19px; height: 19px; stroke-width: 2; }
+#app .tm-pause { align-self: center; min-height: 34px; padding: 0 14px; border: 0; background: none; color: var(--p-muted); font: 500 12px -apple-system, system-ui, sans-serif; }
+
+/* 14 · live: nothing to bump */
+body.live-focus #app .tabs, body.live-focus #app #view-timer > :not(.lv):not(.p-ctrl), body.live-focus #app #view-timer .p-btn2 { display: none !important; }
+#app .lv { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 15px; padding-top: 6px; }
+#app .lv-top { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; } #app .lv-top b { font-size: 13px; font-weight: 600; } #app .lv-top i { font-style: normal; font-size: 11.5px; color: var(--p-muted); }
+#app .lv-mid { display: flex; flex-direction: column; align-items: center; gap: 5px; margin-top: 16px; }
+#app .lv-go { display: flex; align-items: center; gap: 6px; height: 25px; padding: 0 11px; border-radius: 999px; background: color-mix(in srgb, var(--p-mark) 15%, transparent); color: var(--p-mark); font-size: 11.5px; font-weight: 700; letter-spacing: .08em; }
+#app .lv-go i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+#app .lv-big { font-family: var(--p-num); font-size: 86px; font-weight: 500; letter-spacing: -.05em; line-height: 1; font-variant-numeric: tabular-nums; }
+#app .lv-cap { font-size: 13px; color: var(--p-muted); font-variant-numeric: tabular-nums; }
+#app .lv-tgs { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+#app .lv-tg { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px; border-radius: 11px; background: var(--p-panel); border: 1px solid color-mix(in srgb, var(--p-text) 9%, transparent); } #app .lv-tg.now { border-color: var(--p-mark); }
+#app .lv-tg b { font-size: 10px; font-weight: 700; color: var(--p-bg); border-radius: 5px; padding: 2px 5px; } #app .lv-tg i { width: 8px; height: 8px; border-radius: 50%; border: 1.2px solid var(--p-muted); box-sizing: border-box; }
+#app .lv-shots { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
+#app .lv-shots li { display: grid; grid-template-columns: 25px 1fr auto; align-items: center; min-height: 34px; border-bottom: 1px solid var(--p-line); font-size: 11.5px; color: var(--p-muted); }
+#app .lv-shots li:last-child { border: 0; } #app .lv-shots b { font-size: 15.5px; font-weight: 600; color: var(--p-text); font-variant-numeric: tabular-nums; } #app .lv-shots li:last-child b { color: var(--p-mark); }
+body.live-focus #app #view-timer .p-ctrl .p-btn { min-height: 58px; font-size: 17px; border-radius: 17px; }
+body.live-focus #app #view-timer.scr { padding-bottom: calc(env(safe-area-inset-bottom, 0px) / var(--z) + 14px); overflow: hidden; }
+body.filming #app .lv, body.filming #app .tm-who { color: #fff; text-shadow: 0 1px 3px #000; } body.filming #app .lv-cap, body.filming #app .lv-top i, body.filming #app .lv-shots li, body.filming #app .lv-shots b { color: #fff; }
+body.filming #app .tm-who, body.filming #app .lv-tg, body.filming #app .tm-pill { background: rgba(10,12,15,.55); color: #fff; } body.filming #app .rl-empty { visibility: hidden; }
+
+/* 16 · sheets over the timer (outside the scaled UI: real px) */
+.tsheet[open] { display: flex; flex-direction: column; gap: 10px; }
+.ts-head { display: flex; align-items: center; gap: 8px; } .ts-head b { flex: 1; text-align: center; font-size: 17px; font-weight: 600; }
+.ts-head button { width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--panel2); color: var(--text); font-size: 20px; display: grid; place-items: center; } .ts-head .ok { background: var(--text); color: var(--bg); }
+.tsheet .ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ts-grp { background: var(--panel2); border-radius: 20px; overflow: hidden; }
+.ts-row { width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 8px 0 16px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); font: 400 17px -apple-system, system-ui, sans-serif; text-align: left; }
+.ts-row:last-child { border-bottom: 0; } .ts-row > span { flex: 1; display: flex; flex-direction: column; } .ts-row small { font-size: 13px; color: var(--muted); } button.ts-row { min-height: 52px; padding-right: 16px; } button.ts-row.on { font-weight: 600; }
+.ts-step { display: flex; align-items: center; gap: 6px; } .ts-step b { min-width: 58px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ts-step button { width: 44px; height: 44px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font-size: 22px; }
+.ts-num { width: 84px; height: 44px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: 600 17px -apple-system, system-ui, sans-serif; text-align: center; }
+input.sw { appearance: none; -webkit-appearance: none; width: 51px !important; height: 31px; min-height: 0 !important; margin: 0 8px 0 0; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--text) 22%, transparent); position: relative; flex: none; padding: 0; }
+input.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; transition: transform .15s; } input.sw:checked { background: var(--accent); } input.sw:checked::after { transform: translateX(20px); }
+#app .h-test[hidden] { display: none; } #app .h-test .dot { background: var(--rd-warn); }
+#opt-code b { font: 700 17px ui-monospace, Menlo, monospace; color: var(--text); user-select: all; }
+.ts-row { padding-top: 7px; padding-bottom: 7px; } .ts-row small { line-height: 1.25; margin-top: 1px; }
+#app .proto[data-skin="soft"] .rl-t, #app[data-skin="soft"] .rl-t, .proto[data-skin="soft"] .lv-tg b { color: #fff !important; }
+label.row:has(> .sw) { display: flex; flex-direction: row; align-items: center; gap: 12px; } label.row:has(> .sw) > span { flex: 1; }
+body.live-focus #cam-events { display: none; }   /* the live screen lists the shots already */

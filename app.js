@@ -1,14 +1,14 @@
 /* Shot Timer — app logic. Timing lives in the AudioWorklet (worklet.js + detector.js);
  * this file runs the UI, the start/par beeps, and history. */
 'use strict';
-const BUILD = 'v0.9.3';
+const BUILD = 'v0.10.0';
 const $ = (id) => document.getElementById(id);
 const fmt = (t) => (t == null || !isFinite(t)) ? '—' : t.toFixed(3);
 
 // ---------- settings & storage ----------
 const DEFAULT_SETTINGS = {
   dmin: 2, dmax: 5, hz: 2400, blen: 300, par: 0,
-  vol: 1, cueStandby: 'B', cueBeep: 'C', cueSet: 'C', cueDrill: 'A',   // sounds: picked on the Shot Timer sounds page
+  vol: 1, cueStandby: 'B', cueBeep: 'C', cueSet: 'C', cueDrill: 'A', cuePar: 'same',   // sounds: picked on the Shot Timer sounds page
   sens: 5, echo: 180, lock: 100, auto: 4,
   audioMode: 'play-and-record', beepOut: 'webaudio',
   mode: 'range',                                   // 'range' (live fire) | 'dry' (dry fire draws)
@@ -30,12 +30,15 @@ if (!S.guns.includes(S.gun)) S.gun = S.guns[0] || '';
 // v0.2.2 changed the click fingerprint (32 full-band bands): older templates must be re-taught
 if (S.clickTpl && S.clickTpl.length !== 32) { S.clickTpl = null; S.clickInfo = null; }
 if (S.clickMatch === 0.75) S.clickMatch = 0.9;
-let history = store.get('st.history', []);
-let sessions = store.get('st.sessions', []);                 // [{id, name, start, end, cfgStart, cfgEnd}]
-let activeSession = store.get('st.activeSession', null);    // id or null
+// Test mode (Settings › Test mode): runs from claps or the laptop simulator go to their own history and sessions, so
+// practice data never mixes with real shooting. Switching reloads the app with the other set.
+const TEST = !!store.get('st.testMode', false), KEY = (k) => (TEST ? 'st.t.' : 'st.') + k;
+let history = store.get(KEY('history'), []);
+let sessions = store.get(KEY('sessions'), []);                 // [{id, name, start, end, cfgStart, cfgEnd}]
+let activeSession = store.get(KEY('activeSession'), null);    // id or null
 const saveSettings = () => store.set('st.settings', S);
-const saveHistory = () => store.set('st.history', history);
-const saveSessions = () => { store.set('st.sessions', sessions); store.set('st.activeSession', activeSession); };
+const saveHistory = () => store.set(KEY('history'), history);
+const saveSessions = () => { store.set(KEY('sessions'), sessions); store.set(KEY('activeSession'), activeSession); };
 // settings that shape a result: stored on every record made in a session, and on the session itself
 const cfgSnap = () => ({ mode: S.mode, drill: S.dryDrill, sens: S.sens, drySens: S.drySens, clickMatch: S.clickMatch, echo: S.echo, lock: S.lock, par: S.par, dmin: S.dmin, dmax: S.dmax,
   beepHz: S.hz, beepMs: S.blen, repeat: S.mode === 'dry' ? S.dryRepeat : S.rangeRepeat, gate: S.gate, shooter: S.shooter, gun: S.gun, clickLearned: S.clickInfo ? S.clickInfo.at : null, holsterLearned: S.holInfo ? S.holInfo.at : null });
@@ -50,7 +53,10 @@ function detParams() {
   // dropped as a 1.2 s 'echo'), and the full-band shape test it was tuned with (the 500 Hz reference let thumps through).
   if (isDry()) return { shotDb: drySensToDb(S.drySens), echoMs: 0, echoLongMs: 0, refHz: 0, lockMs: 60 };
   const D = ShotDetector.DEFAULTS;
-  return { shotDb: ShotDetector.sensitivityToDb(S.sens), echoMs: S.echo, lockMs: S.lock, echoLongMs: D.echoLongMs, refHz: D.refHz };
+  // test mode: claps and laptop speakers are ~30 dB quieter than a gun and vary more from one to the next, so listen
+  // 16 dB lower, don't treat a softer clap a second later as a far echo, and allow a duller sound
+  if (TEST) return { shotDb: ShotDetector.sensitivityToDb(S.sens) - 16, echoMs: S.echo, lockMs: S.lock, echoLongMs: 0, refHz: D.refHz, hpFracDb: -12 };
+  return { shotDb: ShotDetector.sensitivityToDb(S.sens), echoMs: S.echo, lockMs: S.lock, echoLongMs: D.echoLongMs, refHz: D.refHz, hpFracDb: D.hpFracDb };
 }
 // ---------- dry fire: trigger-click fingerprint ----------
 // Each detected sound carries 24 band energies (2–20 kHz). We compare its SHAPE (level removed) with the learned
@@ -176,14 +182,28 @@ function primeBeepElement() {
   if (p) p.then(back).catch(back); else back();
 }
 
-function scheduleBeep(at, ms) {
+// Louder at the same peak: a sine at full scale was already at the speaker's limit, but the same tone driven into a
+// clipper (nearly square) measures 3 dB louder. Dry fire keeps the pure sine: its clicks are as quiet as the overtones.
+function drive(o, out) {
+  const c = o.context; if (isDry()) { o.connect(out); return; }
+  if (!c.clipCurve) { c.clipCurve = new Float32Array(2049); for (let i = 0; i < 2049; i++) c.clipCurve[i] = Math.max(-1, Math.min(1, (i / 1024 - 1) * 4)); }
+  const w = c.createWaveShaper(); w.curve = c.clipCurve; o.connect(w); w.connect(out);
+}
+// Test mode's par beep: a soft low tone the detector can't hear. The real one is as loud as a clap, and a clap fired
+// within ~70 ms of it would be taken as part of the beep. Kept short: a clap during it reads ~60 ms early.
+function softTone(at) {
+  const c = audio.ctx, o = c.createOscillator(), g = c.createGain(), v = 0.3 * Math.max(0.1, Math.min(1, S.vol ?? 1));
+  o.frequency.value = 700; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + 0.03); g.gain.setValueAtTime(v, at + 0.06); g.gain.linearRampToValueAtTime(0, at + 0.09);
+  o.connect(g); g.connect(audio.gain); o.start(at); o.stop(at + 0.1); return o;
+}
+function scheduleBeep(at, ms, hz = S.hz) {
   const c = audio.ctx, o = c.createOscillator(), g = c.createGain();
-  o.type = 'sine'; o.frequency.value = S.hz;
+  o.type = 'sine'; o.frequency.value = hz;
   const d = ms / 1000;
-  const bg = BEEP_GAIN * Math.max(0.1, Math.min(1, S.vol ?? 1));
+  const bg = (isDry() ? BEEP_GAIN : 1) * Math.max(0.1, Math.min(1, S.vol ?? 1));
   g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(bg, at + 0.003);
   g.gain.setValueAtTime(bg, at + d - 0.01); g.gain.linearRampToValueAtTime(0, at + d);
-  o.connect(g); g.connect(audio.gain); o.start(at); o.stop(at + d + 0.02);
+  drive(o, g); g.connect(audio.gain); o.start(at); o.stop(at + d + 0.02);
   return o;
 }
 
@@ -198,18 +218,22 @@ const CUES = {
   drill: { A: ['Rising four', [[0, 523, .12, 'sine', .5], [.14, 659, .12, 'sine', .5], [.28, 784, .12, 'sine', .5], [.42, 1047, .35, 'sine', .5]]], B: ['Double chime', [[0, 1319, .5, 'bell', .45], [.32, 1760, .7, 'bell', .45]]],
     C: ['Long do-do', [[0, 880, .35, 'sine', .5], [.45, 880, .6, 'sine', .5]]], D: ['Down and hold', [[0, 1047, .12, 'sine', .5], [.16, 784, .12, 'sine', .5], [.32, 523, .6, 'sine', .5]]], off: ['Off', []] },
 };
-const CUE_KEY = { standby: 'cueStandby', set: 'cueSet', drill: 'cueDrill' };
+CUES.par = { same: ['Same as start beep'], low: ['Low tone'], off: ['Off'] };      // the beep when the string's par time is up
+const PAR_LOW = 1000;
+const CUE_KEY = { par: 'cuePar', standby: 'cueStandby', set: 'cueSet', drill: 'cueDrill' };
 // plays a cue through the app's output; returns when it ends (audio clock), or `at` if there is nothing to play
 function playCue(kind, at) {
   const c = audio.ctx; if (!c || !audio.gain) return at || 0;
   const notes = ((CUES[kind] || {})[S[CUE_KEY[kind]]] || [, []])[1]; at = at ?? c.currentTime + 0.02; let end = at;
   const v = Math.max(0.1, Math.min(1, S.vol ?? 1));
+  if (kind === 'par') { if (S.cuePar !== 'off') scheduleBeep(at + 0.03, S.blen, S.cuePar === 'low' ? PAR_LOW : S.hz); return at + S.blen / 1000; }
   for (const [st, f, len, wave, gain] of notes) {
     const o = c.createOscillator(), g = c.createGain(), t = at + st;
+    const gn = Math.min(0.95, gain * (wave === 'bell' ? 1.4 : wave === 'square' ? 3 : 1.9)) * v;       // near full scale: they were at half
     o.type = wave === 'bell' ? 'sine' : wave; o.frequency.value = f;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain * v, t + 0.004);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gn, t + 0.004);
     if (wave === 'bell') g.gain.exponentialRampToValueAtTime(0.0008, t + len);
-    else { g.gain.setValueAtTime(gain * v, t + Math.max(0.005, len - 0.012)); g.gain.linearRampToValueAtTime(0, t + len); }
+    else { g.gain.setValueAtTime(gn, t + Math.max(0.005, len - 0.012)); g.gain.linearRampToValueAtTime(0, t + len); }
     o.connect(g); g.connect(audio.gain); o.start(t); o.stop(t + len + 0.02); end = Math.max(end, t + len);
   }
   return end;
@@ -227,6 +251,7 @@ function drillStatus() { return T.preset ? `Rep ${Math.min(T.drillRes.length + 1
 async function onMain() {
   if (T.starting) return;
   if (T.learning) return finishLearn();
+  if (T.state === 'reholster' && !isDry()) { clearTimeout(T.nextTimer); return start(); }      // between reps: go now (Pause holds it)
   if (T.preset) {
     if (T.state === 'idle' || T.state === 'done') { if (T.drillRes.length >= T.preset.reps) T.drillRes = []; T.seriesOn = true; T.series = []; window.UI && UI.renderPlan(); return start(); }
     return stopSeries();
@@ -269,11 +294,11 @@ async function startNow() {
   } else T.oscs = [scheduleBeep(beepAt, S.blen)];
   if (film.on) filmLog('beep_scheduled', { beepAt, mode: S.mode, drill: S.dryDrill, delay: +T.delay.toFixed(3) });
   const parAt = [], par = presetPar();
-  if (par > 0) { parAt.push(beepAt + par); T.oscs.push(scheduleBeep(beepAt + par, S.blen)); }
+  if (par > 0) { if (S.cuePar !== 'off') { parAt.push(beepAt + par); T.oscs.push(TEST ? softTone(beepAt + par) : scheduleBeep(beepAt + par, S.blen, S.cuePar === 'low' ? PAR_LOW : S.hz)); } }
   $('p-res').textContent = par > 0 ? `Par ${par.toFixed(2)} s` : ''; $('p-res').className = 'p-res p-par';
   audio.node.port.postMessage({ type: 'params', params: detParams() });
   audio.node.port.postMessage({ type: 'arm', beepAt, parAt, beepMs: S.blen, beepHz: S.hz, latency: latencyEstimate() });
-  T.state = 'standby'; window.RUNS && RUNS.hideRunDone(); setStatus(T.preset ? `${drillStatus()} · standby` : T.seriesOn ? `${isDry() ? 'Rep' : 'String'} ${T.series.length + 1} · standby` : 'Standby', 'standby'); $('big').textContent = '0.000';
+  T.state = 'standby'; window.RUNS && RUNS.hideRunDone(); setStatus(T.preset ? `${drillStatus()} · standby` : T.seriesOn ? `${isDry() ? 'Rep' : 'String'} ${T.series.length + 1} · standby` : 'Standby', 'standby'); setBig(zero());
   window.UI && UI.renderPlan();
   $('beepinfo').textContent = '';
   setMain(T.seriesOn ? 'STOP' : 'CANCEL', 'standby'); if (!isDry()) $('btn-review').disabled = true;
@@ -287,7 +312,8 @@ function tick() {
   const now = c.currentTime - (c.outputLatency || 0);      // time the speaker is actually playing
   if (T.state === 'standby' && now >= T.beepAt) goLive();
   if (T.state === 'live') {
-    if (!liveShots().length) $('big').textContent = Math.max(0, now - T.beepAt).toFixed(2) + '0';
+    if (!liveShots().length) setBig(Math.max(0, now - T.beepAt).toFixed(2) + (isDry() ? '0' : ''));
+    if (window.TIMER) TIMER.liveTick(Math.max(0, now - T.beepAt));
     if (window.UI) UI.gauge(Math.max(0, now - T.beepAt));
     if (T.beepOut === 'webaudio' && now - T.beepAt < S.blen / 1000 + 0.1) {      // measure the generated beep signal
       const buf = audio.tdBuf || (audio.tdBuf = new Float32Array(audio.an.fftSize)); audio.an.getFloatTimeDomainData(buf);
@@ -346,6 +372,9 @@ function addShot(frame, db, bands) {
 // Your own shot level this session: median of the last 40 kept range shots, minus 15 dB. Until there are 3, -12 dB
 // (shots logged -8 to +10 dB live on Nov 24-25; the draw / holster sounds -15 to -40 dB).
 function stopFloor() {
+  if (TEST) {               // no fixed level for a clap or a laptop: near the loudest of this string
+    const top = Math.max(-120, ...T.shots.map((q) => q.db)); return Math.max(detParams().shotDb, top - TEST_GATE);
+  }
   const lv = [];
   for (const r of history) { if (r.session !== activeSession || r.mode === 'dry') continue; for (const q of r.shots) if (!q.removed) lv.push(q.db); if (lv.length >= 40) break; }
   return lv.length >= 3 ? median(lv) - 15 : -12;
@@ -377,12 +406,14 @@ function recUnderPar(r) { const t = recShots(r); return !!(r.par && t.length && 
 // Own-gun gate: your gun is by far the loudest thing the phone hears (about -3 dB on the range clip of Nov 14);
 // other lanes and echoes were 11-40 dB quieter. Sounds more than S.gate dB below the loudest shot of the string are
 // struck out (tap ↺ to keep one). Checked on 30 filmed reps: keeps every shot of yours, drops the rest.
+const TEST_GATE = 15;
 function applyGate() {
-  if (!(S.gate > 0)) { for (const q of T.shots) if (q.auto === 'quiet') { q.removed = false; delete q.auto; } return; }
+  const gate = TEST && S.gate > 0 ? Math.max(S.gate, TEST_GATE) : S.gate;
+  if (!(gate > 0)) { for (const q of T.shots) if (q.auto === 'quiet') { q.removed = false; delete q.auto; } return; }
   const top = Math.max(...T.shots.map((q) => q.db));
   for (const q of T.shots) {
     if (q.keep) continue;
-    const quiet = q.db < top - S.gate;
+    const quiet = q.db < top - gate;
     if (quiet && !q.removed) { q.removed = true; q.auto = 'quiet'; } else if (!quiet && q.auto === 'quiet') { q.removed = false; delete q.auto; }
   }
 }
@@ -390,7 +421,7 @@ function cancel() {
   clearTimeout(T.elTimer); if (beepEl) beepEl.pause();
   for (const o of T.oscs) { try { o.stop(); } catch {} }
   audio.node.port.postMessage({ type: 'disarm' });
-  cancelAnimationFrame(T.raf); $('big').textContent = '0.000';
+  cancelAnimationFrame(T.raf); setBig(zero());
   T.state = 'idle'; setStatus('Ready'); setMain('START'); releaseWake();
 }
 
@@ -406,7 +437,8 @@ function stop() {
   T.state = 'done'; renderStats(); renderShots(); setStatus(quietOnly ? 'No gunshot heard · not saved' : !n ? 'No shots heard' : inc ? `Incomplete · ${n} of ${need} shots` : 'String done');
   setMain('START'); $('btn-review').disabled = !n; $('btn-review').textContent = 'Score…';
   autoSaveIfNeeded();
-  if (n) setTimeout(() => window.RUNS && RUNS.showRunDone(), 0);     // the result stays on screen until the next run
+  // the result stays on screen until the next run; between the reps of a drill the rep list shows it instead
+  if (n) setTimeout(() => { if (window.RUNS && !(T.preset && T.state === 'reholster')) RUNS.showRunDone(); }, 0);
   const par = presetPar(), s0 = summarize(liveShots());
   if (inc) { $('p-res').textContent = `${n} of ${need} shots heard · not counted`; $('p-res').className = 'p-res over'; }
   else if (par > 0 && n) { const d = s0.total - par; $('p-res').innerHTML = d <= 0 ? `${IC.ok} ${Math.abs(d).toFixed(2)} under par ${par.toFixed(2)}` : `${IC.no} ${d.toFixed(2)} over par ${par.toFixed(2)}`; $('p-res').className = 'p-res' + (d > 0 ? ' over' : ''); }
@@ -415,9 +447,9 @@ function stop() {
     window.UI && UI.renderPlan();
     if (T.drillRes.length >= T.preset.reps) return drillDone();
     playCue('set');
-    T.state = 'reholster'; setMain('STOP', 'stop'); let left = T.preset.reset;
+    T.state = 'reholster'; setMain('STOP', 'stop'); renderStats(); renderShots(); let left = T.preset.reset;
     const tickDown = () => { if (T.state !== 'reholster') return; if (left <= 0) return start();
-      $('beepinfo').textContent = `Reset · rep ${T.drillRes.length + 1} in ${left} s`; T.resetLeft = left; window.RUNS && RUNS.refreshNext(left); left--; T.nextTimer = setTimeout(tickDown, 1000); };
+      $('beepinfo').textContent = `Reset · rep ${T.drillRes.length + 1} in ${left} s`; T.resetLeft = left; window.RUNS && RUNS.refreshNext(left); window.TIMER && TIMER.countdown(left); left--; T.nextTimer = setTimeout(tickDown, 1000); };
     tickDown(); return;
   }
   window.UI && UI.nextShooter();
@@ -426,7 +458,7 @@ function stop() {
     if (n) setStatus(`String ${T.series.length} · ${n} shot${n > 1 ? 's' : ''} · ${fmt(s.total)}`);
     T.state = 'reholster'; setMain('STOP', 'stop'); let left = S.rangeReset;
     const tickDown = () => { if (T.state !== 'reholster') return; if (left <= 0) return start();
-      $('beepinfo').textContent = `Reset… next string in ${left} s`; T.resetLeft = left; window.RUNS && RUNS.refreshNext(left); left--; T.nextTimer = setTimeout(tickDown, 1000); };
+      $('beepinfo').textContent = `Reset… next string in ${left} s`; T.resetLeft = left; window.RUNS && RUNS.refreshNext(left); window.TIMER && TIMER.countdown(left); left--; T.nextTimer = setTimeout(tickDown, 1000); };
     tickDown(); return;
   }
   releaseWake();
@@ -524,7 +556,7 @@ function drillDone() {
   const rr = T.drillRes, ok = rr.filter((x) => x.ok).length, vs = rr.filter((x) => !x.inc).map((x) => x.v).filter((v) => v != null);
   const inc = rr.filter((x) => x.inc).length;
   setStatus(`${ok} of ${rr.length} under par${inc ? ` · ${inc} incomplete` : ''}`);
-  if (vs.length) { $('big').textContent = fmt(Math.min(...vs)); $('p-res').textContent = `Best ${fmt(Math.min(...vs))} · avg ${fmt(vs.reduce((a, b) => a + b, 0) / vs.length)}`; $('p-res').className = 'p-res'; }
+  if (vs.length) { setBig(Math.min(...vs).toFixed(2)); $('p-res').textContent = `Best ${fmt(Math.min(...vs))} · avg ${fmt(vs.reduce((a, b) => a + b, 0) / vs.length)}`; $('p-res').className = 'p-res'; }
   $('beepinfo').textContent = 'Press Start to run it again';
   window.UI && (UI.renderPlan(), UI.nextShooter(), UI.renderHub());
 }
@@ -606,7 +638,7 @@ function learnRoundEnd() {
 function finishLearn() {
   const L = T.learning; if (!L) return; L.timers.forEach(clearTimeout); T.learning = null;
   for (const o of T.oscs) { try { o.stop(); } catch {} }
-  audio.node.port.postMessage({ type: 'disarm' }); releaseWake(); setMain('START'); $('big').textContent = '0.000';
+  audio.node.port.postMessage({ type: 'disarm' }); releaseWake(); setMain('START'); setBig(zero());
   const hol = L.what === 'holster', noun = hol ? 'draws' : 'clicks';
   if (L.list.length < 3) { setStatus(`Not enough ${noun}`, 'err'); $('beepinfo').textContent = `Heard ${L.list.length} ${noun}. Try again closer to the phone, or raise Dry fire sensitivity.`; return; }
   const r = buildTemplate(L.list), info = { used: r.used, of: r.of, consistency: +r.consistency.toFixed(2), db: +r.db.toFixed(1), at: new Date().toISOString() };
@@ -646,7 +678,7 @@ const clipDB = {
 // Sessions keep the stem they were given at start; two started in the same minute get -b, -c… so their clips never share a name.
 function stemAt(d, secs) { const z = (n) => String(n).padStart(2, '0'); return `ST-${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${secs ? z(d.getSeconds()) : ''}`; }
 function sessionStem(ses) { return ses ? ses.stem || stemAt(new Date(ses.start)) : stemAt(new Date(), true); }
-function uniqueStem(d) { const base = stemAt(d), used = new Set(sessions.map(sessionStem)); let st = base, k = 1; while (used.has(st)) st = base + '-' + 'bcdefghijklmnopqrstuvwxyz'[k++ - 1]; return st; }
+function uniqueStem(d) { const base = (TEST ? 'TEST-' : '') + stemAt(d), used = new Set(sessions.map(sessionStem)); let st = base, k = 1; while (used.has(st)) st = base + '-' + 'bcdefghijklmnopqrstuvwxyz'[k++ - 1]; return st; }
 // next clip number = highest so far + 1 (not the count: after deleting clip 2 of 3 the count would reuse "clip3"),
 // and never a name already kept on the phone
 async function nextClipName() {
@@ -741,7 +773,7 @@ function onTrainSound(m) {
   li.innerHTML = `<b>${quiet ? '·' : train.n}</b><span>${t == null ? '' : `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`}</span><span>${m.peakDb.toFixed(0)} dB</span>`;
   const list = $('train-list'); list.prepend(li); while (list.children.length > 6) list.lastChild.remove();
 }
-function renderFilmChip() { const c = $('chip-film'); if (c) { c.classList.toggle('rec', film.on); $('lbl-film').textContent = film.on ? '● REC' : 'Off'; } }
+function renderFilmChip() { const c = $('chip-film'); if (c) { c.classList.toggle('rec', film.on); $('lbl-film').textContent = film.on ? 'Filming' : 'Film off'; } }
 function camStatus(txt, cls) { const o = $('cam-status'); if (o) { o.textContent = txt; o.className = 'cam-status' + (cls ? ' ' + cls : ''); } }
 function camEvent(txt, kind) {
   const box = $('cam-events'); if (!box) return;
@@ -918,7 +950,9 @@ async function shareDiag() {
 
 // ---------- rendering ----------
 function setStatus(txt, cls) { const s = $('status'); s.textContent = txt; s.className = 'p-status' + (cls ? ' ' + cls : ''); document.querySelector('.readout').classList.toggle('go', cls === 'live'); camStatus(txt, cls); }
-function setMain(txt, cls) { const b = $('btn-main'); b.textContent = txt; b.className = 'p-btn' + (cls ? ' ' + cls : ''); }
+function setMain(txt, cls) { const b = $('btn-main'); b.textContent = txt; b.className = 'p-btn' + (cls ? ' ' + cls : ''); window.TIMER && TIMER.sync(); }
+const zero = () => (isDry() ? '0.000' : '0.00');
+function setBig(v) { $('big').textContent = v; const l = $('lv-big'); if (l) l.textContent = v; }
 
 function liveShots() { return T.shots.filter((s) => !s.removed).map((s) => s.t); }
 function summarize(ts) {
@@ -940,14 +974,16 @@ function renderStats() {
     return;
   }
   lab(['Shots', 'First', 'Split', 'Avg split']);
-  const s = summarize(liveShots());
-  $('big').textContent = s.count ? fmt(s.total) : '0.000';
-  $('s-count').textContent = s.count; $('s-first').textContent = fmt(s.first);
-  $('s-split').textContent = fmt(s.splits[s.splits.length - 1]); $('s-avg').textContent = fmt(s.avg);
+  const s = summarize(liveShots()), two = (v) => (v == null || !isFinite(v) ? '—' : v.toFixed(2));
+  setBig(s.count ? two(s.total) : zero());
+  $('s-count').textContent = s.count; $('s-first').textContent = two(s.first);
+  if (!s.count) $('s-count').textContent = '—';
+  $('s-split').textContent = two(s.splits[s.splits.length - 1]); $('s-avg').textContent = two(s.avg);
+  if (T.preset && window.TIMER) TIMER.drillStats(lab);
 }
 function renderShots() {
   const ol = $('shotlist'); ol.innerHTML = ''; ol.classList.remove('rl-on');
-  $('view-timer').classList.remove('has-rl');
+  $('view-timer').classList.remove('has-rl'); window.TIMER && TIMER.sync();
   if (isDry()) {
     if (!T.series.length && !(T.ignored || []).length) return;
     const head = document.createElement('li'); head.className = 'head';
@@ -1005,7 +1041,7 @@ function renderRangeList(ol) {
       const t = liveShots(), live = T.state === 'live';
       out.push(row({ name: `Rep ${k}`, note: live ? 'live' : 'standby', tot: t.length ? fmt2(t[t.length - 1]) : '', shots: chips(t, T.preset.steps, T.preset.shots), cls: 'cur' })); k++;
     }
-    for (let first = !liveNow; k <= T.preset.reps; k++, first = false) out.push(row({ name: `Rep ${k}`, note: first ? 'up next' : '—', cls: 'dim' }));
+    for (let first = !liveNow; k <= T.preset.reps; k++, first = false) out.push(row({ name: `Rep ${k}`, note: first ? 'up next' : '—', shots: first ? chips([], T.preset.steps, T.preset.shots) : '', cls: 'dim' + (first ? ' next' : '') }));
   } else {
     const firsts = recs.map((r) => kept(r)[0]), best = recs.length > 1 ? Math.min(...firsts) : null;
     if (liveNow && T.state === 'live' && liveShots().length) { const t = liveShots(); out.push(row({ name: `String ${recs.filter((r) => r.shooter === S.shooter).length + 1}`, note: 'live', tot: fmt2(t[t.length - 1]), shots: chips(t), cls: 'cur' })); }
@@ -1298,7 +1334,7 @@ async function clipReminder() {
 function renderSession() {
   const el = $('ses-text'); if (!el) return;
   const ses = sessions.find((x) => x.id === activeSession);
-  el.textContent = ses ? `● session · ${sessionRecs(ses.id).length} saved` : '';
+  el.textContent = [TEST ? 'TEST MODE' : '', T.preset ? `Rep ${Math.min(T.drillRes.length + 1, T.preset.reps)} of ${T.preset.reps} · par ${T.preset.par.toFixed(2)}` : ses ? `Session · ${sessionRecs(ses.id).length} saved` : ''].filter(Boolean).join(' · ');
 }
 // ---------- menus: Home → (Range | Dry fire → Trigger/Draw/Reload) → drill. Entering a drill starts a session; Back ends it.
 const DRILL_NAMES = { range: 'Free shooting', trigger: 'Dry fire · Trigger', draw: 'Dry fire · Draw', reload: 'Dry fire · Reload' };
@@ -1321,10 +1357,10 @@ function enterDrill(mode, drill, preset) {
   setMode(mode); saveSettings();
   $('drill-title').textContent = T.preset ? T.preset.name : DRILL_NAMES[mode === 'dry' ? S.dryDrill : 'range'];
   $('seg-rep').style.visibility = T.preset ? 'hidden' : 'visible';
-  $('p-plan').hidden = !T.preset; $('p-res').textContent = presetPar() > 0 ? `Par ${presetPar().toFixed(2)} s` : '';
+  $('p-res').textContent = presetPar() > 0 ? `Par ${presetPar().toFixed(2)} s` : '';
   T.ev = 'e' + Date.now().toString(36);              // this visit to the drill: one line in the session
   window.UI && (UI.renderPlan(), UI.gauge(0), UI.parMark(presetPar() || null));
-  renderSession(); renderChips(); renderShots(); showScreen('timer');
+  renderSession(); renderChips(); renderShots(); renderStats(); showScreen('timer'); window.TIMER && TIMER.sync();
 }
 // Back from the timer: the session keeps going (one session per trip); only End on the Range / Dry fire screen ends it.
 // a sheet with a question and two answers; resolves true for the first
@@ -1357,15 +1393,15 @@ function pick(title, options, current, cb) {
   }
   dlg.showModal();
 }
-function renderChips() { $('lbl-shooter').textContent = S.shooter || '—'; $('lbl-gun').textContent = S.gun || '—'; }
+function renderChips() { $('lbl-shooter').textContent = S.shooter || '—'; $('lbl-gun').textContent = S.gun || '—'; $('who-ini').textContent = window.UI ? UI.initials(S.shooter || '?') : ''; }
 const toast = (t) => { const h = $('toast-host'); if (!h) return; h.innerHTML = ''; const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; h.appendChild(d); clearTimeout(toast.t); toast.t = setTimeout(() => { h.innerHTML = ''; }, 1800); };
 
 // ---------- settings form ----------
 const NUMS = { 'set-gate': 'gate', 'set-rreset': 'rangeReset', 'set-rlto': 'reloadTimeout', 'set-dsens': 'drySens', 'set-rehol': 'dryReholster', 'set-rtime': 'dryTimeout', 'set-match': 'clickMatch', 'set-dmin': 'dmin', 'set-dmax': 'dmax', 'set-hz': 'hz', 'set-blen': 'blen', 'set-par': 'par', 'set-echo': 'echo', 'set-lock': 'lock', 'set-auto': 'auto', 'set-sens': 'sens' };
 function bindSettings() {
-  for (const [kind, id] of [['standby', 'set-cue-standby'], ['beep', 'set-cue-beep'], ['set', 'set-cue-set'], ['drill', 'set-cue-drill']]) {
+  for (const [kind, id] of [['standby', 'set-cue-standby'], ['beep', 'set-cue-beep'], ['set', 'set-cue-set'], ['drill', 'set-cue-drill'], ['par', 'set-cue-par']]) {
     const el = $(id); if (!el) continue;
-    el.innerHTML = Object.entries(CUES[kind]).map(([k, v]) => `<option value="${k}">${k === 'off' ? 'Off' : `${k} · ${v[0]}`}</option>`).join('');
+    el.innerHTML = Object.entries(CUES[kind]).map(([k, v]) => `<option value="${k}">${k === 'off' || kind === 'par' ? v[0] : `${k} · ${v[0]}`}</option>`).join('');
     el.value = kind === 'beep' ? (S.cueBeep || 'C') : S[CUE_KEY[kind]];
     el.onchange = async () => {
       if (kind === 'beep') { const b = CUES.beep[el.value]; S.cueBeep = el.value; S.hz = b[1]; S.blen = b[2]; $('set-hz').value = S.hz; $('set-blen').value = S.blen; }
@@ -1471,8 +1507,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.hs-pills button').forEach((b) => b.onclick = () => { histFilter = b.dataset.f; renderHistory(); });
   $('hs-live').onclick = () => { const g = histGroups().find((x) => x.id === activeSession); showScreen(g && g.kind === 'dry' ? 'drymenu' : 'range'); };
   const cf = $('set-cam'); cf.value = S.camFacing; cf.onchange = () => { S.camFacing = cf.value; saveSettings(); };
-  $('chip-shooter').onclick = () => pick('Shooter', S.shooters, S.shooter, (v) => { S.shooter = v; saveSettings(); renderChips(); });
-  $('chip-gun').onclick = () => pick('Gun', S.guns, S.gun, (v) => { S.gun = v; saveSettings(); renderChips(); });
   document.querySelectorAll('.tab').forEach((b) => b.onclick = () => showView(b.dataset.view));
   // one session per trip: a session survives the app being closed or reloaded at the range; one left open for more
   // than 8 hours is closed now (its reps stay), and an empty one is dropped

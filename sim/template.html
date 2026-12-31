@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shot simulator</title>
+<meta name="claude:search" content="A shot simulator for testing a phone shot timer at home. It listens for the timer's start beep, then plays gunshots or claps through the computer's speakers with realistic draw, split, transition and reload times. Type a drill code, describe the drill or say it. Dark steel range look with an orange accent.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d5d7d8,#1f2122);--ink:light-dark(#17191a,#eef0f0);--mut:light-dark(#4d5254,#b0b5b7);--card:light-dark(#eceded,#2c2f30);--line:light-dark(#aeb2b4,#484c4e);--hot:light-dark(#b93a0c,#ff7a3d);--on:light-dark(#fff,#1c1b18)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1120px;margin:auto;padding:24px 16px 48px;display:grid;gap:24px}
+h1{font:600 36px/1.05 "Barlow Condensed",system-ui,sans-serif;margin:0}h2{font:600 22px/1.1 "Barlow Condensed",system-ui,sans-serif;margin:0}
+p{margin:0;max-width:68ch}.mut{color:var(--mut);font-size:15px}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+button,select,input[type=text]{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 14px}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.go{background:var(--hot);border-color:var(--hot);color:var(--on);font-weight:600;min-height:56px;padding:0 24px;font-size:19px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row input[type=text]{flex:1 1 260px;font-size:19px;min-height:52px}
+.cols{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:32px}@media(max-width:800px){.cols{grid-template-columns:minmax(0,1fr)}}
+.stack{display:grid;gap:14px;align-content:start}
+.presets button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.range{background:var(--card);border-radius:12px;padding:18px 18px 14px;display:grid;gap:12px}
+.big{font:600 clamp(64px,13vw,128px)/.9 "Barlow Condensed",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.top{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap}.state{font-size:19px;font-weight:600}.state.hot{color:var(--hot)}
+.lane{position:relative;height:74px;border-bottom:2px solid var(--ink)}.lane i{position:absolute;bottom:0;width:4px;margin-left:-2px;height:44px;background:var(--line);border-radius:2px 2px 0 0}.lane i.hit{background:var(--hot);height:54px}
+.lane b{position:absolute;bottom:56px;transform:translateX(-50%);font-size:14px;font-weight:600}.lane b.t{color:var(--mut);bottom:-26px;font-weight:500}
+.ax{display:flex;justify-content:space-between;font-size:14px;color:var(--mut);padding-top:22px}
+.lev{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.lev i{display:block;height:100%;width:0;background:var(--hot)}
+label{display:grid;grid-template-columns:9.5em minmax(0,1fr);align-items:center;gap:10px;min-height:44px}label.ck{grid-template-columns:24px minmax(0,1fr)}input[type=checkbox]{width:22px;height:22px;accent-color:var(--hot)}input[type=range]{width:100%;accent-color:var(--hot)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th{text-align:left;font-weight:500;color:var(--mut);font-size:14px}td,th{padding:9px 12px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+code{font:600 16px ui-monospace,Menlo,monospace}dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:0}dd{margin:0}
+.warn{border-left:0;background:var(--card);padding:12px 14px;border-radius:8px}
+</style></head><body><main>
+<header class="stack"><h1>Shot simulator</h1><p>Turn on Test mode in the Shot Timer app and lay the phone next to this laptop. Each time the phone beeps, this page shoots the drill at your real pace.</p></header>
+<section class="stack"><div class="row"><input type="text" id="drill" autocomplete="off" spellcheck="false" aria-label="Drill code or description" placeholder="2A2B-P5-X3, or: 2 shots on target 1, 2 on target 2">
+<button id="say">Say it</button><button id="set">Set drill</button></div>
+<div class="row presets" id="presets"></div><p class="mut" id="heard" role="status"></p></section>
+<section class="range"><div class="top"><div><div class="state" id="state">Not listening</div><div class="big" id="big">0.00</div></div>
+<div class="row"><button class="go" id="listen">Listen for the beep</button><button id="fire">Fire now</button></div></div>
+<div class="lane" id="lane" aria-hidden="true"></div><div class="ax"><span>beep</span><span id="axend">6 s</span></div>
+<div class="lev" aria-hidden="true"><i id="lev"></i></div><p class="mut" id="note">Turn the laptop up to about 70% and keep the phone within 3 feet.</p></section>
+<div class="cols"><section class="stack"><div class="top"><h2>What the simulator fired</h2><button id="copy">Copy times</button></div>
+<p class="mut">Compare these with the app. Times are from the beep, as this laptop's mic heard them; a string marked "planned" could not be heard back.</p>
+<div class="scroll"><table><thead><tr><th>#</th><th>Drill</th><th>Shot times</th><th>Total</th></tr></thead><tbody id="log"><tr><td colspan="4" class="mut">Nothing fired yet</td></tr></tbody></table></div></section>
+<section class="stack"><h2>Sound and pace</h2>
+<label>Sound<select id="snd"><option value="gun">Your recorded gunshots</option><option value="clap">Claps</option></select></label>
+<label>Volume<input type="range" id="vol" min="10" max="100" value="90"></label>
+<label>Pace<select id="pace"><option value="0.85">Faster than you (15%)</option><option value="1" selected>Your pace</option><option value="1.25">Slower (25%)</option></select></label>
+<label class="ck"><input type="checkbox" id="lane2">Add quiet shots from another lane</label>
+<label class="ck"><input type="checkbox" id="miss">Sometimes leave out the last shot</label>
+<h2>Drill codes</h2><dl><dt><code>2A2B</code></dt><dd>2 shots on target 1, then 2 on target 2 (A is 1, B is 2, up to H)</dd><dt><code>R</code></dt><dd>a reload, as in <code>2AR2A</code></dd><dt><code>-P5 -X3</code></dt><dd>par 5 seconds, 3 reps</dd><dt><code>FREE</code></dt><dd>free shooting, 1 to 6 shots</dd></dl>
+<p class="mut">In Test mode the app shows each drill's code under the "…" button on the timer.</p></section></div>
+</main>
+<script>/*DETECTOR*/</script><script>/*VOICE*/</script>
+<script>
+{
+const $=i=>document.getElementById(i),TIMING=/*TIMING*/,SOUNDS=/*SOUNDS*/;
+const PRE=[['Draw to first shot','1A-P1.5-X5'],['Two-target doubles','2A2B-P5-X5'],['Bill Drill','6A-P2.5-X1'],['Mozambique','3A-P2-X3'],['Reload','2AR2A-P4-X3'],['Three targets','2A2B2C-P4-X3'],['4-2-2','4A2B2C-P8-X1'],['Free shooting','FREE']];
+let drill=null,ctx=null,mic=null,guns=[],busyTo=0,cur=null,log=[],corr=0,frame=0,det=null,find=[],listening=false;
+try{corr=+localStorage.getItem('sim.corr')||0}catch{}
+const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.random()*a.length|0],f2=v=>v.toFixed(2);
+// ---- drill: a code, or plain words ----
+function parse(txt){
+  const c=txt.toUpperCase().replace(/\s+/g,'');
+  if(/^FREE/.test(c)||/^\s*free/i.test(txt))return{name:'Free shooting',free:true,steps:[],code:'FREE'};
+  const m=c.match(/^((?:\d{1,2}[A-H]|R)+)(?:-?P([\d.]+))?(?:-?X(\d+))?$/);
+  if(m){const steps=m[1].match(/\d+[A-H]|R/g).map(s=>s==='R'?{reload:true}:{n:Math.min(30,+s.slice(0,-1)),t:s.slice(-1).charCodeAt(0)-64});return done({steps,par:+m[2]||0,reps:+m[3]||0})}
+  const p=PRE.find(x=>x[0].toLowerCase()===txt.trim().toLowerCase().replace(/ drill$/,'')||x[0].toLowerCase()===txt.trim().toLowerCase());if(p)return parse(p[1]);
+  const {drill:d}=VoiceParse.parseDrill(txt);return d.steps.some(s=>s.n)?done({steps:d.steps.map(s=>s.reload?s:{n:s.n,t:+s.t}),par:d.par||0,reps:d.reps||0}):null}
+function done(d){if(!d.steps.some(s=>s.n>0))return null;d.code=d.steps.map(s=>s.reload?'R':s.n+String.fromCharCode(64+s.t)).join('')+(d.par?'-P'+d.par:'')+(d.reps?'-X'+d.reps:'');const p=PRE.find(x=>x[1].split('-')[0]===d.code.split('-')[0]);d.name=p?p[0]:'Custom drill';return d}
+function setDrill(txt){const d=parse(txt);if(!d){$('heard').textContent='That is not a drill I can read. Try 2A2B-P5, or "2 shots on target 1, 2 on target 2".';return}
+  drill=d;$('drill').value=txt;$('heard').textContent=d.free?'Free shooting: 1 to 6 shots after each beep.':`${d.name}: ${d.steps.map(s=>s.reload?'reload':`${s.n} on T${s.t}`).join(', ')}${d.par?`, par ${d.par} s`:''}${d.reps?`, ${d.reps} rep${d.reps>1?"s":""}`:''}. Code ${d.code}`;
+  [...$('presets').children].forEach((b,i)=>b.classList.toggle('on',PRE[i][1].split('-')[0]===d.code.split('-')[0]));try{localStorage.setItem('sim.drill',txt)}catch{}}
+// ---- times: drawn from real strings, varied a little, one "form" per string ----
+function plan(){const pace=+$('pace').value,form=rnd(.94,1.07),v=k=>pick(TIMING[k])*rnd(.95,1.06)*form*pace,out=[];let t=0;
+  if(drill.free){const n=1+(Math.random()*6|0),fast=Math.random()<.5;t=v('free');out.push(t);for(let i=1;i<n;i++)out.push(t+=v(fast?'split':'freesplit'));return out}
+  let last=null,rl=false;for(const s of drill.steps){if(s.reload){rl=true;continue}for(let i=0;i<s.n;i++){t+=!out.length?v('draw'):rl?v('reload'):i===0&&s.t!==last?v('trans'):Math.max(.19,v('split'));rl=false;out.push(t)}last=s.t}
+  if($('miss').checked&&out.length>1&&Math.random()<.3)out.pop();return out}
+// ---- sound ----
+async function audio(){if(ctx){await ctx.resume();return}ctx=new(window.AudioContext||webkitAudioContext)({latencyHint:'interactive'});await ctx.resume();
+  guns=await Promise.all(SOUNDS.map(async b=>{const u=Uint8Array.from(atob(b),c=>c.charCodeAt(0)),a=await ctx.decodeAudioData(u.buffer),x=a.getChannelData(0);let p=0;for(const s of x)p=Math.max(p,Math.abs(s));a.on=x.findIndex(s=>Math.abs(s)>.15*p)/a.sampleRate;return a}))}
+function clap(){const sr=ctx.sampleRate,n=sr*.16|0,b=ctx.createBuffer(1,n,sr),x=b.getChannelData(0),f=rnd(1100,2000),k=Math.exp(-2*Math.PI*f/sr);let lp=0,hp=0,pk=0;for(let i=0;i<n;i++){const w=Math.random()*2-1;lp+=(w-lp)*.75;hp=k*hp+(1-k)*lp;const e=Math.exp(-i/sr/.009)+.12*Math.exp(-i/sr/.04);x[i]=(lp-hp)*e;pk=Math.max(pk,Math.abs(x[i]))}for(let i=0;i<n;i++)x[i]*=.97/pk;b.on=0;return b}
+function play(at,gain){const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=$('snd').value==='gun'?pick(guns):clap();s.playbackRate.value=rnd(.97,1.03);g.gain.value=gain*$('vol').value/100;s.connect(g).connect(ctx.destination);const o=s.buffer.on||0;s.start(Math.max(ctx.currentTime,at),Math.max(0,o-.001))}
+function shoot(beepAt,beepFrame){const ts=plan(),out=(ctx.outputLatency||ctx.baseLatency||0);
+  for(const t of ts)play(beepAt+t-out-corr,rnd(.85,1));if($('lane2').checked)for(let i=0;i<2;i++)play(beepAt+rnd(.3,ts[ts.length-1]+.4),.06);
+  cur={ts,beepAt,beepFrame,heard:[],name:drill.name};const end=ts[ts.length-1];busyTo=beepAt+end+2.2;draw();
+  setTimeout(()=>finish(cur),(beepAt-ctx.currentTime+end+.9)*1000)}
+function finish(c){if(!c||c.done)return;c.done=true;const got=c.beepFrame==null?[]:c.ts.map(t=>{const h=c.heard.filter(x=>Math.abs(x-t)<.14).sort((a,b)=>Math.abs(a-t)-Math.abs(b-t));return h[0]});
+  const ok=got.length&&got.every(x=>x!=null);if(ok&&got.length>1){const d=got.map((x,i)=>x-c.ts[i]).sort((a,b)=>a-b)[got.length>>1];corr=Math.max(-.3,Math.min(.4,corr+d));try{localStorage.setItem('sim.corr',corr)}catch{}}
+  c.show=ok?got:c.ts;log.unshift({name:c.name,ts:c.show,ok});rows();draw(c);say(listening?'Listening for the beep':'Not listening')}
+function rows(){const b=$('log');b.textContent='';log.slice(0,40).forEach((l,i)=>{const r=b.insertRow();[log.length-i,l.name,l.ts.map(f2).join('  ')+(l.ok?'':'  (planned)'),f2(l.ts[l.ts.length-1])].forEach(x=>r.insertCell().textContent=x)})}
+function draw(c=cur){const L=$('lane');L.textContent='';if(!c)return;const ts=c.show||c.ts,span=Math.max(4,Math.ceil(ts[ts.length-1]+.5));$('axend').textContent=span+' s';const now=c.done?99:ctx.currentTime-c.beepAt;
+  let lx=-99;ts.forEach((t,i)=>{const x=t/span*100,e=document.createElement('i');e.style.left=x+'%';e.className=t<=now?'hit':'';L.append(e);if(t<=now&&x-lx>7){const b=document.createElement('b');b.textContent=f2(t);b.style.left=x+'%';L.append(b);lx=x}});}
+function say(t,hot){$('state').textContent=t;$('state').className='state'+(hot?' hot':'')}
+function tick(){if(cur&&!cur.done){const n=ctx.currentTime-cur.beepAt,s=cur.ts.filter(t=>t<=n);$('big').textContent=f2(s.length?s[s.length-1]:Math.max(0,n));say(s.length?`Shot ${s.length} of ${cur.ts.length}`:'Beep heard',true);if(s.length!==cur.k){cur.k=s.length;draw()}}else if(cur)$('big').textContent=f2(cur.show[cur.show.length-1]);requestAnimationFrame(tick)}
+// ---- the ear: the app's own beep finder and shot detector ----
+const arm=()=>{find=[2000,2400,3000].map(h=>{const b=new ShotDetector.BeepFinder(ctx.sampleRate,h);b.window(frame,Infinity);return b})};
+async function listen(){if(listening){mic.getTracks().forEach(t=>t.stop());mic=null;listening=false;$('listen').textContent='Listen for the beep';say('Not listening');$('lev').style.width=0;return}
+  await audio();
+  try{mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+  catch(e){$('note').textContent=e&&e.name==='NotFoundError'?'No microphone found on this computer.':'The microphone is not available here. Open this page in Chrome or Safari and allow the mic, or press Space (or Fire now) as soon as you hear the beep.';return}
+  frame=0;det=new ShotDetector(ctx.sampleRate,{shotDb:-48,echoLongMs:0,hpFracDb:-14});det.onShot=s=>{if(cur&&cur.beepFrame!=null)cur.heard.push((s.frame-cur.beepFrame)/ctx.sampleRate)};arm();
+  const src=ctx.createMediaStreamSource(mic),n=ctx.createScriptProcessor(1024,1,1);window._keep=[src,n];
+  n.onaudioprocess=e=>{if(!listening)return;const x=e.inputBuffer.getChannelData(0),st=frame;frame+=x.length;let pk=0;for(const v of x)pk=Math.max(pk,Math.abs(v));$('lev').style.width=Math.max(0,Math.min(100,(20*Math.log10(pk+1e-6)+70)/70*100))+'%';det.process(x);
+    if(ctx.currentTime<busyTo){find=[];return}if(!find.length){arm();}
+    for(const b of find){const f=b.process(x,st);if(f!=null){const at=(e.playbackTime||ctx.currentTime)-(frame-f)/ctx.sampleRate-x.length/ctx.sampleRate;shoot(at,f);find=[];break}}};
+  src.connect(n);n.connect(ctx.destination);listening=true;$('listen').textContent='Stop listening';say('Listening for the beep')}
+async function fire(){await audio();if(cur&&!cur.done)return;shoot(ctx.currentTime-.25,null)}
+$('listen').onclick=listen;$('fire').onclick=fire;$('set').onclick=()=>setDrill($('drill').value);$('drill').onkeydown=e=>{if(e.key==='Enter')setDrill($('drill').value)};
+addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|SELECT|BUTTON/.test(e.target.tagName)){e.preventDefault();fire()}});
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(log.map((l,i)=>`${log.length-i}\t${l.name}\t${l.ts.map(f2).join(' ')}`).join('\n'));$('copy').textContent='Copied'}catch{$('copy').textContent='Copy not allowed'}setTimeout(()=>$('copy').textContent='Copy times',1500)};
+PRE.forEach(p=>{const b=document.createElement('button');b.textContent=p[0];b.onclick=()=>setDrill(p[1]);$('presets').append(b)});
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)$('say').hidden=true;
+$('say').onclick=()=>{let r;try{r=new SR();r.lang='en-US';r.interimResults=true;r.onresult=e=>{const t=[...e.results].map(x=>x[0].transcript).join(' ');$('drill').value=t;if(e.results[e.results.length-1].isFinal)setDrill(t)};r.onerror=()=>{$('heard').textContent='Voice is not available here. Type the drill instead.'};r.onend=()=>{$('say').textContent='Say it'};r.start();$('say').textContent='Listening…'}catch{$('heard').textContent='Voice is not available here. Type the drill instead.'}};
+let s0='2A2B-P5-X5';try{s0=localStorage.getItem('sim.drill')||s0}catch{}setDrill(s0);if(!drill)setDrill('2A2B-P5-X5');requestAnimationFrame(tick);
+for(const i of['snd','vol','pace','lane2','miss']){const e=$(i),k=e.type==='checkbox'?'checked':'value';try{const v=JSON.parse(localStorage.getItem('sim.'+i));if(v!=null)e[k]=v}catch{}e.addEventListener('change',()=>{try{localStorage.setItem('sim.'+i,JSON.stringify(e[k]))}catch{}})}
+window.SIM={get log(){return log},get corr(){return corr},get cur(){return cur}};
+}
+</script></body></html>

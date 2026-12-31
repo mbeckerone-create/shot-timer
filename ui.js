@@ -34,9 +34,9 @@
     return names.map((name, i) => ({ name, me: i === 0, uses: uses[name] || 0, temp: tempNames.includes(name) && !S.shooters.includes(name) }));
   }
   let tempNames = [];                                  // typed in before the session started: forgotten if it never starts
-  let inSes = loadJSON('st.sesShooters', null);
+  let inSes = loadJSON(KEY('sesShooters'), null);
   inSes = inSes && inSes.session === activeSession && activeSession ? inSes.names : [S.shooters[0]];
-  const saveWho = () => saveJSON('st.sesShooters', { session: activeSession, names: inSes });
+  const saveWho = () => saveJSON(KEY('sesShooters'), { session: activeSession, names: inSes });
   function nextShooter() {                             // taking turns: whoever is next is up after each string / drill
     if (inSes.length < 2) return;
     const i = inSes.indexOf(S.shooter), nx = inSes[(i + 1) % inSes.length];
@@ -212,8 +212,9 @@
   $('hub-new').onclick = () => openEditor(null);
 
   // ---------- drill editor: describe it (voice or typing), then the fields ----------
-  let ed = null, edTarget = null;
-  function openEditor(pr) {
+  let ed = null, edTarget = null, edBack = false;       // edBack: opened from the timer, so Save goes back to the drill
+  function openEditor(pr, fromTimer) {
+    edBack = !!fromTimer;
     edTarget = pr && MINE.includes(pr) ? pr : null;      // editing a standard drill saves your own copy
     ed = JSON.parse(JSON.stringify(norm(pr || { name: 'My drill', par: 5, start: 'ready', targets: [{ id: '1', dist: 7 }, { id: '2', dist: 10 }], steps: [{ n: 2, t: '1' }, { n: 2, t: '2' }], reps: 5, reset: 6 })));
     if (pr && !edTarget) ed.name = pr.name + ' (mine)';
@@ -294,18 +295,18 @@
   $('ed-add-reload').onclick = () => { ed.steps.push({ reload: true }); renderEditor(); };
   const LIM = { par: [0.5, 60, 2], reps: [1, 20, 0], reset: [2, 30, 0] };
   P.querySelectorAll('#view-editor [data-f]').forEach((b) => b.onclick = () => { const f = b.dataset.f, [lo, hi, dp] = LIM[f]; ed[f] = Math.max(lo, Math.min(hi, +(ed[f] + +b.dataset.d).toFixed(dp))); renderEditor(); });
-  $('p-ed-cancel').onclick = () => showScreen('range');
+  $('p-ed-cancel').onclick = () => showScreen(edBack ? 'timer' : 'range');
   $('p-save').onclick = () => {
     ed.name = ($('p-f-name').value || '').trim() || 'My drill';
     const clean = norm(ed); let saved;
     if (edTarget) { Object.keys(edTarget).forEach((k) => delete edTarget[k]); Object.assign(edTarget, clean); saved = edTarget; } else { saved = clean; MINE.push(saved); }
-    saveMine(); toast(`Saved “${ed.name}”`); showScreen('range');
+    saveMine(); toast(`Saved “${ed.name}”`); if (edBack) enterDrill('range', null, saved); else showScreen('range');
   };
   $('p-ed-del').onclick = () => { MINE = MINE.filter((x) => x !== edTarget); saveMine(); toast('Deleted'); showScreen('range'); };
 
   // ---------- timer: plan strip for a drill, the arc gauge ----------
   function renderPlan(heard) {
-    const p = T.preset; $('p-plan').hidden = !p; if (!p) return;
+    const p = T.preset; renderSession(); $('p-plan').hidden = true; if (!p) return;       // v0.10: the title line and the rep list say all this
     const rr = T.drillRes || [], done = rr.length >= p.reps, cur = Math.min(rr.length, p.reps - 1);
     $('pl-round').textContent = done ? `${rr.filter((x) => x.ok).length} of ${p.reps} under par` : `Rep ${rr.length + 1} of ${p.reps}`;
     $('pl-do').textContent = done ? 'Drill complete' : `${p.shots} shots · under ${p.par.toFixed(2)} s`;
@@ -407,7 +408,7 @@
     if (v === 'timer') { renderPlan(); if (window.RUNS) RUNS.refresh(); }
   }
   const allDrills = () => [...MINE, ...STD];
-  window.UI = { renderPlan, gauge, parMark, openScore, nextShooter, renderHub, onScreen, renderHome, allDrills, shoot, shootDry, initials };
+  window.UI = { renderPlan, gauge, parMark, openScore, nextShooter, renderHub, onScreen, renderHome, allDrills, shoot, shootDry, initials, openEditor };
   if (!S.skinSet081) { S.skin = 'softdark'; S.skinSet081 = 1; }   // v0.8.1: Soft dark becomes the look, once; Settings › Look still changes it
-  applySkin(S.skin || 'softdark'); renderWho(); onScreen(screen);
+  applySkin(S.skin || 'softdark'); renderChips(); renderWho(); onScreen(screen);
 })();

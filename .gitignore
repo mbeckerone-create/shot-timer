@@ -3,3 +3,8 @@ data/
 *.mov
 *.MOV
 node_modules/
+
+# simulator: recorded range audio and timing data stay out of the public repo (they live in the private artifact)
+sim/sounds.json
+sim/timing.json
+sim/index.html

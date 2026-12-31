@@ -269,5 +269,5 @@
       const v = recs.filter(counted).map(total).filter((x) => x != null); return { name: nameOf(k), best: v.length ? `best ${f2(Math.min(...v))}` : `${recs.length} rep${recs.length === 1 ? '' : 's'}` };
     });
   }
-  window.RUNS = { sessionGroups, showRunDone, hideRunDone, refresh, refreshNext, hubLog, openRuns, openRun };
+  window.RUNS = { sessionGroups, showRunDone, hideRunDone, refresh, refreshNext, hubLog, openRuns, openRun, deleteRun };
 })();
